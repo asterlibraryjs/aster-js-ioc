@@ -1,48 +1,63 @@
-## ServiceIdentifier
+# Service Identifier
 
-A service identifier is an identifier used to register a service implementation in the module
-and retrieve it from the `IServiceProvider` or during the injection.
+A `ServiceIdentifier<T>` is a typed token used to register a service implementation in a `ServiceCollection`, inject it as a constructor parameter decorator, and retrieve it from an `IServiceProvider`.
 
 ## Declaring a `ServiceIdentifier`
 
-```ts
-export const IHttpClient = ServiceIdentifier("IHttpClient");
-```
-
-The declared identifier will miss a bit of typing
-so we are going to leverage Typescript declaration merging
-to declare the type of the service
-and specifying the type in the generic argument of `ServiceIdentifier<T>`:
+Leverage TypeScript declaration merging so the runtime token (`const`) and compile-time contract (`interface` or `type`) share the exact same name:
 
 ```ts
+import { ServiceIdentifier } from "@aster-js/ioc";
+
 export const IHttpClient = ServiceIdentifier<IHttpClient>("IHttpClient");
-export interface IHttpClient{
+export interface IHttpClient {
     get(url: string): Promise<unknown>;
     post(url: string, body: string): Promise<unknown>;
 }
 ```
 
-### Options
+When passed only a string, defaults are `{ namespace: "local", name: "IHttpClient", unique: false }`.
 
-- `unique` *(default: `false`)*: Controls whether the service key is a globally shared string (`"namespace/name"`) or a private `Symbol`:
-  - **`unique: true`**: Uses the string `"namespace/name"` as the key, making the service ID globally unique and resolvable across separate bundles/modules (the registry throws if two `ServiceIdentifier`s claim the same `"namespace/name"`). **Recommended for published libraries** together with `namespace`.
-  - **`unique: false`**: Uses a private `Symbol("namespace/name")` so two declarations with the same name stay distinct and do not merge/collide. Avoid `unique: false` in shared libraries because separate bundle copies will generate different `Symbol` instances that cannot resolve each other.
-- `namespace`: Prefix concatenated with `name` (`"namespace/name"`) to avoid naming conflicts across libraries. A recommended pattern is to create a custom `ServiceIdentifier` factory for your package:
+## `ServiceIdentifierOptions`
+
+```ts
+export interface ServiceIdentifierOptions {
+    readonly namespace?: string; // default: "local"
+    readonly name: string;       // default: "" when omitted in Partial<ServiceIdentifierOptions>
+    readonly unique?: boolean;   // default: false
+}
+
+export function ServiceIdentifier<T>(
+    nameOrOptions: string | Partial<ServiceIdentifierOptions>
+): ServiceIdentifier<T>;
+```
+
+- **`unique`** *(default: `false`)*: Controls whether the internal registry key is a globally shared string (`"namespace/name"`) or a private `Symbol`:
+  - **`unique: true`**: Uses the string `"namespace/name"` as the key, making the service ID resolvable across separate bundles/modules. `ServiceIdentifier.registry` throws if two declarations claim the exact same `"namespace/name"`. **Recommended for published libraries** together with `namespace`.
+  - **`unique: false`**: Uses a private `Symbol("namespace/name")` so two declarations with the same name stay distinct and do not collide. Avoid `unique: false` in shared libraries because separate bundle copies will generate different `Symbol` instances that cannot resolve each other.
+  - **Note**: `unique` only governs token key identity — it does **not** restrict registering multiple implementations under the same token (for `@Many`, `@Options`, or `getAll`).
+- **`namespace`**: Prefix combined with `name` (`"${namespace}/${name}"`, returned by `toString()` and `[Symbol.toPrimitive]()`) to avoid naming collisions across libraries.
+
+A recommended pattern for packages is a small helper factory:
+
 ```ts
 import { ServiceIdentifier } from "@aster-js/ioc";
 
 export function PackageServiceId<T>(name: string, unique: boolean = true): ServiceIdentifier<T> {
-    return ServiceIdentifier<T>({ name, namespace: "my-package-name", unique });
+    return ServiceIdentifier<T>({ name, namespace: "@my-org/my-package", unique });
 }
 ```
 
+## `ServiceIdentifier` for External Classes
 
-## `ServiceIdentifier` for external libraries
-
-To register an external library service that does not use aster ioc
-but have the same behavior and functionalities as other services in your application,
-you can declare a `ServiceIdentifier` this way:
+To register an external class that does not use `@aster-js/ioc` decorators while still giving it a named `ServiceIdentifier` decorator:
 
 ```ts
+import { ServiceIdentifier } from "@aster-js/ioc";
+
 export const WeatherApiClientId = ServiceIdentifier.of(WeatherApiClient);
 ```
+
+- `ServiceIdentifier.of(Ctor)` creates a constructor-keyed token with `{ namespace: "default", name: Ctor.name }` (keyed by the `Ctor` reference rather than a string or `Symbol`).
+- Calling `ServiceIdentifier.of(SameCtor)` more than once throws because the constructor is already registered; use `resolveServiceId(Ctor)` when you need idempotent lookup.
+- Use `ServiceIdentifier.is(value)` as a runtime type guard, `ServiceIdentifierTag` (read-only tag) to inspect the underlying registry key (`string | symbol | Constructor`), and `ServiceIdentifier.registry` (`ServiceRegistry`) to inspect registered tokens and parameter dependencies.
