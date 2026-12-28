@@ -7,6 +7,9 @@ const _serviceIdentityTag = Tag<ServiceIdentity>("service-identity");
 let lastId = 0;
 
 export function setIdentity(target: any, desc: IServiceDescriptor, owner: IServiceProvider): void {
+    if (target === null || (typeof target !== "object" && typeof target !== "function")) {
+        return;
+    }
     _serviceIdentityTag.set(target, {
         uuid: ++lastId,
         desc,
@@ -24,13 +27,13 @@ export type ServiceIdentity = {
 export namespace ServiceIdentity {
 
     export function isProxy(svc: any): boolean {
-        return Reflect.get(svc, _self) === svc;
+        return Reflect.get(svc, _self) !== svc;
     }
 
     export function get(svc: any): ServiceIdentity | undefined {
         const instance = Reflect.get(svc, _self);
 
-        if(typeof instance === "undefined") throw new Error("Service instance is not tagged with identity");
+        if (typeof instance === "undefined") throw new Error("Service instance is not tagged with identity");
 
         return _serviceIdentityTag.get(instance);
     }

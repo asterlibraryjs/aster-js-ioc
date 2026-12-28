@@ -8,11 +8,14 @@ export interface DependencyParameter {
     readonly serviceId: ServiceIdentifier;
     readonly index: number;
     readonly type: DependencyParameterType;
+    readonly transform?: (service: any) => any;
 }
 
 export class ServiceRegistry {
     private readonly _serviceIds: Map<string | symbol | Constructor, [ServiceIdentifier, ServiceIdentifierOptions]> = new Map();
-    private readonly _dependencies: Map<Constructor, DependencyParameter[]> = new Map();
+    // WeakMap avoids retaining dynamically created factory classes (e.g. CallbackServiceFactory from IServiceFactory.create)
+    // and their closures after their owning IoC scope is disposed.
+    private readonly _dependencies: WeakMap<Constructor, DependencyParameter[]> = new WeakMap();
 
     constructor(
         private readonly _resolver: (ctor: Constructor) => ServiceIdentifier
@@ -64,14 +67,17 @@ export class ServiceRegistry {
         this._serviceIds.set(tagId, [serviceId, options]);
     }
 
-    addDependency(serviceCtor: Constructor, serviceId: ServiceIdentifier, index: number, type: DependencyParameterType): void {
+    addDependency(serviceCtor: Constructor, serviceId: ServiceIdentifier, index: number, type: DependencyParameterType, transform?: (service: any) => any): void {
+        const entry: DependencyParameter = transform
+            ? { serviceId, index, type, transform }
+            : { serviceId, index, type };
         const dependencies = this._dependencies.get(serviceCtor);
         if (dependencies) {
-            dependencies.push({ serviceId, index, type });
-            dependencies.sort((a, b) => a.index - b.index)
+            dependencies.push(entry);
+            dependencies.sort((a, b) => a.index - b.index);
         }
         else {
-            this._dependencies.set(serviceCtor, [{ serviceId, index, type }]);
+            this._dependencies.set(serviceCtor, [entry]);
         }
     }
 }

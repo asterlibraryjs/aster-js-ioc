@@ -6,6 +6,11 @@ import { Constructor } from "@aster-js/core";
 import { ServiceProvider } from "./service-provider";
 import { IServiceDescriptor } from "../service-descriptors";
 
+export enum ResolutionOrder {
+    childFirst = 0,
+    rootFirst = 1
+}
+
 export const IDependencyResolver = ServiceIdentifier<IDependencyResolver>({ namespace: "@aster-js/ioc", name: "IDependencyResolver", unique: true });
 
 /**
@@ -16,7 +21,7 @@ export interface IDependencyResolver {
 
     resolveEntry(descriptorOrId: ServiceIdentifier | IServiceDescriptor): ServiceEntry | undefined;
 
-    resolveEntries(serviceId: ServiceIdentifier): Iterable<ServiceEntry>;
+    resolveEntries(serviceId: ServiceIdentifier, order?: ResolutionOrder): Iterable<ServiceEntry>;
 
     resolveDependencies(ctor: Constructor): Iterable<IServiceDependency>;
 

@@ -2,13 +2,22 @@
   "name": "@aster-js/ioc",
   "version": "1.7.1",
   "description": "Aster core library part of Aster js library",
-  "main": "./lib/index.js",
-  "types": "./lib/index.d.ts",
+  "main": "./lib/cjs/index.js",
+  "module": "./lib/esm/index.js",
+  "types": "./lib/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/esm/index.d.ts",
+      "module": "./lib/esm/index.js",
+      "default": "./lib/cjs/index.js"
+    }
+  },
   "scripts": {
     "prepublishOnly": "npm run build",
-    "build": "tsc",
+    "build": "tsc && tsc -p tsconfig.cjs.json",
     "debug": "tsc --project tests/tsconfig.json  && rollup -c && karma start karma.debug.js",
-    "test": "tsc --project tests/tsconfig.json  && rollup -c && karma start"
+    "test": "tsc --project tests/tsconfig.json  && rollup -c && karma start",
+    "test:node": "tsc --project tests/tsconfig.json && rollup -c && mocha --require ./tests/node-setup.cjs .bin/tests.js"
   },
   "directories": {
     "doc": "doc",

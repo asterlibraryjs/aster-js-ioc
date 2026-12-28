@@ -1,0 +1,67 @@
+# @aster-js/ioc
+
+> Standalone TypeScript Inversion of Control (IoC) and Dependency Injection container with hierarchical `IoCKernel` / `IoCModule` scopes, lazy factory proxies, async setup pipelines, structured logging (`ILogger`), and reactive configuration (`IConfiguration`).
+
+## Core Mental Model
+
+- **Declaration-merged `ServiceIdentifier<T>`**: A single exported `const` serves as both the service token and a constructor parameter decorator (`@IMyService`). Use `{ namespace, name, unique: true }` in shared packages so tokens resolve across bundles.
+- **Explicit registration & lifetimes**: Services are registered on `ServiceCollection` with `ServiceLifetime` (`transient`, `scoped`, `singleton`) and `ServiceScope` (`container`, `children`, `both`).
+- **Hierarchical scopes**: `IoCKernel.create()` builds the `"root"` `IIoCModule`; `module.createChildScope(name)` builds child `IoCModule` scopes inheriting parent registrations according to `ServiceScope`.
+- **Contiguous constructor DI**: Non-injected (`baseArgs`) parameters must come first, followed by contiguous decorated parameters (`@Token`, `@Optional`, `@Many`, `@Options`, `@Inject`, `@InjectMany`, `@Logger`).
+- **Two-phase bootstrap**: `.build()` wires descriptors and builds the `ServiceProvider`; `await module.start()` runs `.setup()`, `.setupMany()`, and `.use()` actions sequentially (or concurrently with `.continueWithoutAwaiting()`).
+- **Built-in core services**: `addConsoleLogger(...)`, `addConfiguration(...)`, and `addSystemClock()` wire `ILogger` (with `@Logger(category)` / `forContext`), `IConfiguration<T>`, and `IClock`.
+
+## Quick Start
+
+```ts
+import { IDisposable } from "@aster-js/core";
+import {
+    IoCKernel, ServiceIdentifier, ServiceContract,
+    Options, Logger, ILogger, LogLevel
+} from "@aster-js/ioc";
+
+export const IApiOptions = ServiceIdentifier<IApiOptions>({ namespace: "app", name: "IApiOptions", unique: true });
+export interface IApiOptions { readonly baseUrl: string; readonly retries?: number; }
+
+export const IApiClient = ServiceIdentifier<IApiClient>({ namespace: "app", name: "IApiClient", unique: true });
+export interface IApiClient { fetchText(path: string): Promise<string>; }
+
+@ServiceContract(IApiClient)
+export class ApiClient implements IApiClient {
+    constructor(
+        @Options(IApiOptions) private readonly _options: IApiOptions,
+        @Logger(IApiClient) private readonly _logger: ILogger
+    ) { }
+
+    async fetchText(path: string): Promise<string> {
+        this._logger.debug("GET {Path}", path);
+        const res = await fetch(`${this._options.baseUrl}${path}`);
+        return res.text();
+    }
+}
+
+const kernel = IoCKernel.create()
+    .configure(services => {
+        services
+            .addConsoleLogger({ level: LogLevel.info, includeEmptyProperties: false })
+            .addInstance(IApiOptions, { baseUrl: "https://api.example.com", retries: 2 })
+            .addSingleton(ApiClient);
+    })
+    .build();
+
+await kernel.start();
+const api = kernel.services.get(IApiClient, true);
+IDisposable.safeDispose(kernel);
+```
+
+## AI & Master Reference
+
+- [AGENTS.md](./AGENTS.md): Complete, self-contained AI coding-agent reference covering every exported symbol, exact TypeScript signatures, service identifier & contract patterns, container hierarchy, `ServiceLifetime` & `ServiceScope` rules, all injection decorators, setup actions, factories/proxies, logging & configuration, disposal semantics, and pitfalls.
+
+## Documentation Guides
+
+- [Service Identifiers](./doc/service-identifier.md): `ServiceIdentifier`, declaration merging, `unique` vs `Symbol` keys, `namespace` token factories, and `ServiceIdentifier.of` for external classes.
+- [Injection Methods & Bindings](./doc/injection-methods.md): Implicit (`@ServiceContract`), explicit, and anonymous bindings plus `@Optional`, `@Many`, `@Options`, `@Inject`, `@InjectMany`, and `@Logger`.
+- [Service Factories](./doc/factory.md): `IServiceFactory.create`, `@ServiceFactory` classes, `targetType`, lazy proxy behavior, and factory disposal.
+- [Service Provider & Accessor](./doc/provider.md): `IServiceProvider` (`get`, `getAll`, `createInstance`, `resolve`), `IServiceAccessor` revocable proxies, `ServiceIdentity`, and hierarchy lookup helpers.
+- [Logging & Configuration](./doc/logging-and-configuration.md): `ILogger`, bundler-safe `@Logger`, `forContext`, `LogLevel`, `ConsoleLoggerSinkOptions` longest-prefix category filtering, custom `ILoggerSink`, `IConfiguration<T>`, and `@Options`.

@@ -1,164 +1,188 @@
-# @aster-js/ioc
+# `@aster-js/ioc`
 
-> Documentation in progress
+Standalone, TypeScript-first Inversion of Control (IoC) and Dependency Injection container with hierarchical scopes, lazy factory proxies, lifecycle setup pipelines, structured logging, and reactive configuration — zero external framework lock-in.
 
-This project provides a standalone dependency injection / inversion of control library.
+## Key Features
 
-A more SPA service architecture / ecosystem is built through [@aster-js/app](https://github.com/asterlibraryjs/aster-js-app).
+- **Type-Safe `ServiceIdentifier` & `@ServiceContract`**: Leverage TypeScript declaration merging so a single symbol acts as both the interface type and the parameter injection decorator.
+- **Hierarchical Containers & Scopes**: Create a root `IoCKernel` and nested child `IoCModule` scopes with `ServiceLifetime` (`transient`, `scoped`, `singleton`) and `ServiceScope` (`container`, `children`, `both`) visibility rules.
+- **Expressive Injection Decorators**: `@IServiceId`, `@Inject`, `@InjectMany`, `@Optional`, `@Many`, `@Options` (root-to-child deep-merged options), and bundler-safe `@Logger`.
+- **Lazy Factories & Circular Dependency Support**: Defer instantiation with `IServiceFactory` or `{ delayed: true }` proxies while preserving `instanceof` via `targetType`.
+- **Async Startup & Teardown Lifecycle**: Chain `.configure()`, `.setup()`, `.setupMany()`, `.use()`, `.continueWithoutAwaiting()`, and `.catch()` on builders; dispose scopes cleanly via `[Symbol.dispose]()` (`IDisposable`).
+- **Built-In Core Services**: Structured categorized logging (`ILogger`, `ConsoleLoggerSink`, `ILoggerSink`), mutable deep-merged configuration (`IConfiguration`), and testable time (`IClock`).
 
-It's compatible with any renderer and enable to structure your code using SOA architecture offering then decoupling, abstration, easy to unit test and modulary to your project.
+## Installation
 
-Let see how difficult it is...
+```bash
+npm install @aster-js/ioc
+```
 
-### Create your first services
+Enable experimental TypeScript parameter/class decorators in `tsconfig.json`:
 
-First of all, it's recommended to declare explicitly the service id and implementation:
+```json
+{
+  "compilerOptions": {
+    "experimentalDecorators": true
+  }
+}
+```
 
-#### Step 1: Declaring the service identifier and its contract:
+## Quick Start
 
-Making use of declaration merge we can declare the Service Identifier and the interface using the same name to simplify futher declarations.
+### 1. Define a Service Identifier and Implementation
 
-```typescript
-export const IHttpService = ServiceIdentifier<IHttpService>("IHttpService");
+Use TypeScript declaration merging to export the `ServiceIdentifier` value and `interface` type under the same name:
+
+```ts
+import { ServiceIdentifier, ServiceContract } from "@aster-js/ioc";
+
+export const IHttpService = ServiceIdentifier<IHttpService>({
+    namespace: "my-app",
+    name: "IHttpService",
+    unique: true
+});
 
 export interface IHttpService {
     get(url: string): Promise<string>;
 }
-```
 
-#### Step 2: Create your first implementation
-
-Once you have declared the service id, you are now able to start implement this service:
-
-```typescript
 @ServiceContract(IHttpService)
 export class HttpService implements IHttpService {
     async get(url: string): Promise<string> {
         const res = await fetch(url);
-        return await res.text()
+        return res.text();
     }
 }
 ```
 
-The `ServiceContract` decorator is optional, but it will be useful later to reduce the binding declaration enabling auto discovery of the link between the  implementation and its service id.
+`@ServiceContract(IHttpService)` links the class to its identifier so registration only needs `services.addSingleton(HttpService)` (without repeating the identifier).
 
-Explicit `implements` declaration can be removed when using the `@ServiceContract` decorator that already validate by itself the decorated class implements properly the service id interface.
+### 2. Consume Dependencies with Injection Decorators
 
-### Step 3: Create your a service without service id
+```ts
+import { Logger, ILogger } from "@aster-js/ioc";
+import { IHttpService } from "./http-service";
 
-As its not mandatory, only recommended, no service id is necessary to register something in the IoC.
-
-`@ServiceContract` will be then unexpected.
-
-This time we will also consume the IHttpService.
-
-```typescript
 export class CustomerService {
-
-    addresses: Address[];
+    addresses: string[] = [];
 
     constructor(
-        @IHttpService private readonly _httpService: IHttpService
-    ){}
+        @IHttpService private readonly _http: IHttpService,
+        @Logger("my-app/CustomerService") private readonly _logger: ILogger
+    ) { }
 
-    async loadAdresses(): Promise<void> {
-        this.addresses = await this._httpService.get(`/api/customers/addresses`);
+    async loadAddresses(): Promise<void> {
+        this._logger.info("Loading customer addresses");
+        const raw = await this._http.get("/api/customers/addresses");
+        this.addresses = JSON.parse(raw);
     }
 }
 ```
 
-### Create an IoCContainer
+### 3. Build, Start, and Dispose an `IoCKernel`
 
-Once you have all your services declared, you can now create your service container:
+```ts
+import { IDisposable } from "@aster-js/core";
+import { IoCKernel, LogLevel } from "@aster-js/ioc";
+import { HttpService } from "./http-service";
+import { CustomerService } from "./customer-service";
 
-```typescript
 const kernel = IoCKernel.create()
     .configure(services => {
         services
-            .addSingleton(CustomerService)
-            .addSingleton(HttpService);
+            .addConsoleLogger(LogLevel.info)
+            .addSingleton(HttpService)
+            .addSingleton(CustomerService);
     })
-    // If a service id is attached, use the service id instead
-    // The actual sample demonstrate `CustomerService` as declared without id
-    .setup(CustomerService, async svc => await svc.loadAdresses())
+    .setup(CustomerService, svc => svc.loadAddresses())
     .build();
 
-kernel.start();
-```
-
-And obviously, getting an address of a customer like that is a bit overkill.
-
-### Injection methods
-
-#### Basic: Use the service identifier
-Every service identifier is also a decorator that enable constructor parameter injection.
-```ts
-constructor(@IHttpService httpService: IHttpService) { }
-```
-
-#### Anonymous: When you didn't declare explicit service id
-`@Inject` decorator will find the service id associated to your class.
-```ts
-constructor(@Inject(CustomerService) customerService: CustomerService) { }
-```
-
-#### Optional: Service may not be registered
-You can try to reference a service even tho it may not be registered.
-```ts
-constructor(@Optional(IHttpService) httpService: IHttpService | undefined) { }
-```
-
-#### Many: Inject all accessible instances
-Requires a service identfier and as many service registration you need... 0 will inject an empty and 3 will inject the 3 instances.
-```ts
-constructor(@Many(IHandler) handlers: IHandler[]) { } 
-```
-
-#### Options: Merge all accessible instances into 1
-Requires a service identifier that will describe options required by other services.
-This pattern will allow user of your services to customize options related to their usage.
-At the end, the service that consume options will get a single instance where all individual instances are merge into.
-```ts
-export const HttpOptions = ServiceIdentifier<HttpOptions>("HttpOptions");
-
-export type HttpOptions = {
-    readonly baseAddress: string;
-    readonly defaultHeaders: Record<string, string>;
+const started = await kernel.start();
+if (!started) {
+    // kernel.ready rejects with the setup error
+    await kernel.ready;
 }
 
-export class HttpClient {
-    constructor(@Options(HttpOptions) private readonly _options: HttpOptions) { }
-}
+// Create an isolated child scope inheriting parent singletons
+const childScope = kernel.createChildScope("checkout")
+    .configure(services => {
+        // Child-only or overriding registrations
+    })
+    .build();
 
-// Default options can be injected through a default function
-// provided by the lib with other required services
-function addHttpClient(builder: IIoCModuleBuilder) {
-    return builder.configure(services => {
-        services.addSingleton(HttpClient);
-        // Add default options
-        services.addInstance(HttpOptions, {
-            baseAddress: location.origin + "/api",
-            defaultHeaders:{},
-            authenticate: false,
-            useProxy: false
-        });
-    });
-}
+await childScope.start();
 
-// Using the lib, you can should which property to override
-const builder = IoCKernel.create();
-addHttpClient(builder);
-builder.configure(services =>{
-    services.addInstance(HttpOptions, {
-        baseAddress: "https://myapi.myorg.org",
-        authenticate: true
-    });
-});
+// Disposes child scopes, cached non-transient services, and abort tokens
+IDisposable.safeDispose(kernel);
 ```
 
+## Lifetimes & Scopes
 
-## See Also
-- [Service declarations](./doc/injection-methods.md)
-- [Service Identifier](./doc/service-identifier.md)
-- [Service Factory](./doc/factory.md)
-- [Service Provider](./doc/provider.md)
+| `ServiceLifetime` | Registration Methods | Instantiation Behavior |
+| :--- | :--- | :--- |
+| `ServiceLifetime.singleton` | `addSingleton` / `tryAddSingleton` / `addSingletonFactory` / `tryAddSingletonFactory` / `addInstance` | One instance created in the declaring container and shared across all descendants (when visible). |
+| `ServiceLifetime.scoped` | `addScoped` / `tryAddScoped` / `addScopedFactory` / `tryAddScopedFactory` | One instance per `IoCModule` scope that resolves it; disposed when that scope disposes. |
+| `ServiceLifetime.transient` | `addTransient` / `tryAddTransient` / `addTransientFactory` / `tryAddTransientFactory` | Fresh instance on every resolution; not cached or disposed by the container. |
+
+*(Generic `addService(lifetime, ...)` and `addServiceFactory(lifetime, ...)` helpers are also available.)*
+
+| `ServiceScope` | Visibility |
+| :--- | :--- |
+| `ServiceScope.both` *(default)* | Accessible in the declaring container and all child scopes. |
+| `ServiceScope.container` | Accessible **only** in the declaring container. |
+| `ServiceScope.children` | Accessible **only** in child scopes (cannot be resolved in the declaring container). |
+
+## Injection Decorators
+
+| Decorator | Purpose |
+| :--- | :--- |
+| `@IMyService` | Required dependency identified by a `ServiceIdentifier`. Throws if unregistered. |
+| `@Optional(IMyService)` | Optional dependency; injects `undefined` when unregistered. |
+| `@Many(IPlugin)` | Injects an array (`IPlugin[]`) of all matching registrations (child-first); `[]` when none exist. |
+| `@Options(IMyOptions)` | Deep-merges all registered option fragments from root to child into a single plain object (`{}` if none). |
+| `@Inject(MyClass, optional?)` | Injects an anonymous class registered without a `@ServiceContract`. |
+| `@InjectMany(MyClass)` | Injects all registrations for an anonymous class constructor. |
+| `@Logger(category, optional?)` | Injects a bundler/minifier-safe categorized `ILogger` bound to an explicit string or `ServiceIdentifier`. |
+
+## Built-In Core Services
+
+Register built-in services directly on `ServiceCollection`:
+
+```ts
+services
+    .addConsoleLogger({
+        level: LogLevel.info,
+        categoryLevels: { "my-app/http": LogLevel.debug },
+        includeEmptyProperties: false
+    })
+    .addConfiguration({ apiUrl: "https://api.example.com", timeoutMs: 5000 })
+    .addSystemClock();
+```
+
+- **`ILogger` / `ILoggerSink` / `ConsoleLoggerSink`**: Scoped structured logger with `{Param}` templates, longest-prefix category filtering, and runtime level adjustments.
+- **`IConfiguration<T>`**: Deep-cloned initial config with deep-merging `update(partial)` and `onDidUpdated` change events.
+- **`IClock`**: Injectable clock (`now()`, `utcNow()`) for deterministic testing.
+
+## AI-Ready Documentation
+
+- **[`llms.txt`](./llms.txt)** — Concise LLM index & quick-start entry point.
+- **[`AGENTS.md`](./AGENTS.md)** — Complete, self-contained AI coding-agent technical reference (every exported symbol, exact TypeScript signatures, lifetime/scope rules, decorators, setup lifecycle, disposal semantics, and pitfalls).
+
+## Documentation Guides
+
+| Guide | Topics Covered |
+| :--- | :--- |
+| [`doc/service-identifier.md`](./doc/service-identifier.md) | `ServiceIdentifier`, declaration merging, `unique` vs `Symbol` keys, `namespace` factories, `ServiceIdentifier.of` |
+| [`doc/injection-methods.md`](./doc/injection-methods.md) | Implicit (`@ServiceContract`), explicit, and anonymous bindings; all injection decorators (`@Optional`, `@Many`, `@Options`, `@Inject`, `@InjectMany`, `@Logger`) |
+| [`doc/factory.md`](./doc/factory.md) | `IServiceFactory.create`, `@ServiceFactory` classes, `targetType`, lazy proxies, and disposal rules |
+| [`doc/provider.md`](./doc/provider.md) | `IServiceProvider`, `createInstance`, `resolve`, `IServiceAccessor` revocable proxies, `ServiceIdentity`, and hierarchy utilities |
+| [`doc/logging-and-configuration.md`](./doc/logging-and-configuration.md) | `ILogger`, `@Logger`, `forContext`, `LogLevel`, category filtering, custom `ILoggerSink`, `IConfiguration`, and `@Options` |
+
+## Commands
+
+```bash
+npm run build      # Compile ESM (lib/esm/) and CJS (lib/cjs/) TypeScript outputs
+npm test           # Compile tests, bundle with Rollup, run Karma (Chrome)
+npm run test:node  # Compile tests, bundle with Rollup, run Mocha in Node.js
+npm run debug      # Run Karma in interactive debug mode
+```

@@ -4,7 +4,7 @@ import { TopologicalGraph, Iterables } from "@aster-js/iterators";
 import { ServiceContract, ServiceIdentifier, isAllowedScope } from "../service-registry";
 import { IServiceDescriptor, ServiceLifetime } from "../service-descriptors";
 
-import { IDependencyResolver } from "./idependency-resolver";
+import { IDependencyResolver, ResolutionOrder } from "./idependency-resolver";
 import { IServiceDependency, ServiceEntry } from "./service-entry";
 import { MultipleServiceDependency, EmptyServiceDependency, SingleServiceDependency, OptionsServiceDependency } from "./dependency-entry";
 import { ServiceProvider } from "./service-provider";
@@ -36,8 +36,11 @@ export class DependencyResolver implements IDependencyResolver {
         }
     }
 
-    *resolveEntries(serviceId: ServiceIdentifier): Iterable<ServiceEntry> {
-        for (const svc of Iterables.create(this._serviceProvider, prev => prev.parent())) {
+    *resolveEntries(serviceId: ServiceIdentifier, order: ResolutionOrder = ResolutionOrder.childFirst): Iterable<ServiceEntry> {
+        const chain = Iterables.create(this._serviceProvider, prev => prev.parent());
+        const providers = order === ResolutionOrder.rootFirst ? [...chain].reverse() : chain;
+
+        for (const svc of providers) {
             for (const desc of svc.getOwnDescriptors(serviceId)) {
                 if (isAllowedScope(desc.scope, svc === this._serviceProvider)) {
                     const provider = desc.lifetime === ServiceLifetime.scoped ? this._serviceProvider : svc;
@@ -54,7 +57,7 @@ export class DependencyResolver implements IDependencyResolver {
                 yield new MultipleServiceDependency(param, entries);
             }
             else if (param.type === "options") {
-                const entries = this.resolveEntries(param.serviceId);
+                const entries = this.resolveEntries(param.serviceId, ResolutionOrder.rootFirst);
                 yield new OptionsServiceDependency(param, entries);
             }
             else {

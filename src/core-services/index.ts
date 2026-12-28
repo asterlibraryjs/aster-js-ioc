@@ -2,11 +2,11 @@ import { ServiceCollection } from "../service-collection/service-collection";
 import { IClock, SystemClock } from "./iclock";
 import { IConfiguration, Configuration } from "./iconfiguration";
 
-import { DefaultLogger, ConsoleLoggerSink, ILogger, ILoggerSink, LogEvent, LogLevel } from "./ilogger";
+import { DefaultLogger, ConsoleLoggerSink, ConsoleLoggerSinkOptions, ILogger, ILoggerSink, Logger, LogEvent, LogLevel } from "./ilogger";
 
 interface IServiceCollectionCoreServicesExtensions {
     /** Add the ConsoleLogger */
-    addConsoleLogger(this: ServiceCollection, level: LogLevel): ServiceCollection;
+    addConsoleLogger(this: ServiceCollection, levelOrOptions: LogLevel | ConsoleLoggerSinkOptions): ServiceCollection;
     /** Add the system clock */
     addSystemClock(this: ServiceCollection): ServiceCollection;
     /** Add configuration service */
@@ -17,10 +17,10 @@ declare module "../service-collection/service-collection" {
     interface ServiceCollection extends IServiceCollectionCoreServicesExtensions { }
 }
 
-function addConsoleLogger(this: ServiceCollection, level: LogLevel): ServiceCollection {
+function addConsoleLogger(this: ServiceCollection, levelOrOptions: LogLevel | ConsoleLoggerSinkOptions): ServiceCollection {
     return this
         .addSystemClock()
-        .addSingleton(ConsoleLoggerSink, { baseArgs: [level] })
+        .addSingleton(ConsoleLoggerSink, { baseArgs: [levelOrOptions] })
         .tryAddScoped(DefaultLogger);
 }
 
@@ -36,4 +36,4 @@ Object.assign(ServiceCollection.prototype, <IServiceCollectionCoreServicesExtens
     addConsoleLogger, addSystemClock, addConfiguration
 });
 
-export { DefaultLogger, ConsoleLoggerSink, ILogger, ILoggerSink, LogEvent, LogLevel, IConfiguration, IClock };
+export { DefaultLogger, ConsoleLoggerSink, ConsoleLoggerSinkOptions, ILogger, ILoggerSink, Logger, LogEvent, LogLevel, IConfiguration, IClock };

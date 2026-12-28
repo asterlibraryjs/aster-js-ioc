@@ -6,3 +6,4 @@ export * from "./service-proxy";
 export * from "./instantiation-error";
 export * from "./service-identity"
 export { ServiceIdentity } from "./service-identity";
+export { ResolutionOrder } from "./idependency-resolver";

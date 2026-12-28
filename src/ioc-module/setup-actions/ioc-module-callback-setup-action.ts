@@ -1,3 +1,4 @@
+import { IDisposable } from "@aster-js/core";
 import type { AbortToken } from "@aster-js/async";
 
 import { IServiceAccessor } from "../../service-provider/iservice-accessor"
@@ -19,6 +20,11 @@ export class IoCModuleCallbackSetupAction extends SafeIoCModuleSetupAction {
 
     async execImpl(provider: IServiceProvider, token?: AbortToken): Promise<void> {
         const acc = provider.get(IServiceAccessor, true);
-        await this._action(acc, token);
+        try {
+            await this._action(acc, token);
+        }
+        finally {
+            IDisposable.safeDispose(acc);
+        }
     }
 }

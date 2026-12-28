@@ -15,6 +15,7 @@ import { setIdentity } from "./service-identity";
 @ServiceContract(IServiceProvider)
 export class ServiceProvider implements IServiceProvider, IDisposable {
     private readonly _instances: Map<IServiceDescriptor, any>;
+    private readonly _subscription: IDisposable;
     private readonly _self: ServiceProvider = this; // Allow internal bypass for proxy ref
 
     get size(): number { return Math.max(this._services.size, this._instances.size); }
@@ -30,7 +31,7 @@ export class ServiceProvider implements IServiceProvider, IDisposable {
         this.addCoreService(IDependencyResolver, this._dependencyResolver);
         this.addCoreService(IInstantiationService, this._instanciationService);
         this.addCoreService(IServiceProvider, this);
-        this._instanciationService.onDidServiceInstantiated(this.onDidServiceInstantiated, this);
+        this._subscription = this._instanciationService.onDidServiceInstantiated(this.onDidServiceInstantiated, this);
     }
 
     protected addCoreService<T extends Object>(serviceId: ServiceIdentifier<T>, instance: T): void {
@@ -121,18 +122,10 @@ export class ServiceProvider implements IServiceProvider, IDisposable {
             yield* this.fetchOrCreateOwnInstances(descriptors);
         }
         else {
-            for (const provider of this._dependencyResolver.resolveProviders(serviceId)) {
-                if (provider._self === this._self) {
-                    const descriptors = this._services.get(serviceId);
-                    yield* this.fetchOrCreateOwnInstances(descriptors);
-                }
-                else {
-                    const descriptors = Iterables.filter(
-                        this._services.get(serviceId),
-                        x => (x.scope & ServiceScope.children) === ServiceScope.children
-                    );
-                    yield* this.fetchOrCreateOwnInstances(descriptors);
-                }
+            for (const entry of this._dependencyResolver.resolveEntries(serviceId)) {
+                const owned = entry.provider._self === this._self && this._services.has(entry.desc);
+                const instance = entry.provider.fetchOrCreateOwnInstance<T>(entry.desc, false, owned);
+                if (typeof instance !== "undefined") yield instance;
             }
         }
     }
@@ -158,10 +151,13 @@ export class ServiceProvider implements IServiceProvider, IDisposable {
     }
 
     [Symbol.dispose](): void {
+        IDisposable.safeDispose(this._subscription);
+
         const instances = [...this._instances.values()];
         this._instances.clear();
 
-        IDisposable.safeDisposeAll(instances);
+        IDisposable.safeDisposeAll(instances.filter(x => x !== this));
+        IDisposable.safeDispose(this._services);
     }
 
     static create(services: IServiceCollection, parent?: ServiceProvider): ServiceProvider {
@@ -178,9 +174,9 @@ export class ServiceProvider implements IServiceProvider, IDisposable {
 
         result = new ServiceProvider(services, dependencyResolver, instanciationService, parent);
 
-        this.setDefaultIdentity(IServiceProvider, ServiceProvider, parent ?? result);
-        this.setDefaultIdentity(IDependencyResolver, DependencyResolver, result);
-        this.setDefaultIdentity(IInstantiationService, InstantiationService, result);
+        this.setDefaultIdentity(IServiceProvider, result, parent ?? result);
+        this.setDefaultIdentity(IDependencyResolver, dependencyResolver, result);
+        this.setDefaultIdentity(IInstantiationService, instanciationService, result);
 
         return result;
     }

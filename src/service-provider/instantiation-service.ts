@@ -13,7 +13,7 @@ import { IServiceProvider } from "./iservice-provider";
 import { setIdentity } from "./service-identity";
 
 @ServiceContract(IInstantiationService)
-export class InstantiationService implements IInstantiationService {
+export class InstantiationService implements IInstantiationService, IDisposable {
     private readonly _onDidServiceInstantiated: EventEmitter<[desc: IServiceDescriptor, instance: any]> = new EventEmitter();
 
     get onDidServiceInstantiated(): IEvent<[desc: IServiceDescriptor, instance: any]> { return this._onDidServiceInstantiated.event; }
@@ -39,7 +39,7 @@ export class InstantiationService implements IInstantiationService {
     }
 
     private createDelayedService(entry: ServiceEntry): any {
-        const lazyValue = new Lazy(() => this.createServiceCore(entry), entry.desc.ctor);
+        const lazyValue = new Lazy(() => this.createServiceCore(entry), entry.desc.targetType);
         const proxy = lazyValue.get();
         this.onInstanceCreated(entry.desc, proxy);
         return proxy;
@@ -94,8 +94,9 @@ export class InstantiationService implements IInstantiationService {
 
             const lazyValue = new Lazy(
                 () => {
-                    const instance = factory.create();
+                    let instance: any;
                     try {
+                        instance = factory.create();
                         if (instance instanceof Promise) {
                             throw new Error(`ServiceFactory cannot return async results (${entry.desc.serviceId}`);
                         }
@@ -138,5 +139,9 @@ export class InstantiationService implements IInstantiationService {
 
     private onInstanceCreated(desc: IServiceDescriptor, instance: any): void {
         this._onDidServiceInstantiated.emit(desc, instance);
+    }
+
+    [Symbol.dispose](): void {
+        IDisposable.safeDispose(this._onDidServiceInstantiated);
     }
 }
