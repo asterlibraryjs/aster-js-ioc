@@ -17,7 +17,7 @@ export function* AllParentServices<T>(serviceId: ServiceIdentifier<T>, module: I
     const root = includeSelf ? module : module.parent;
     if (root) {
         for (const parent of getAllParents(root)) {
-            const service = parent.services.get(serviceId);
+            const service = parent.services.get(serviceId, false, true);
             if (service) yield service;
         }
     }

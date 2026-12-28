@@ -19,7 +19,7 @@ export class IoCModuleManyServiceSetupAction<T> extends SafeIoCModuleSetupAction
 
     async execImpl(provider: IServiceProvider, token?: AbortToken): Promise<void> {
         const services = [...provider.getAll<T>(this._serviceId, this._currentScopeOnly)];
-        const all = services.map(x => this._action(x));
+        const all = services.map(x => this._action(x, token));
         await Promise.all(all);
     }
 }

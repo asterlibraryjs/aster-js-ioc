@@ -1,4 +1,4 @@
-import { DisposableHost, IDisposable } from "@aster-js/core";
+import { DisposableHost, IDisposable, utils } from "@aster-js/core";
 import { EventEmitter, IEvent } from "@aster-js/events";
 import { ServiceContract, ServiceIdentifier } from "../service-registry";
 
@@ -31,9 +31,11 @@ export class Configuration<T> extends DisposableHost implements IConfiguration<T
     }
 
     update(config: Partial<T>): void {
+        utils.deepAssign(this._config as object, config);
         for (const [key, value] of Object.entries(config)) {
-            Object.assign(this._config, { [key]: structuredClone(config) });
-            this._onDidUpdated.emit(key as keyof T, value);
+            if (value !== undefined) {
+                this._onDidUpdated.emit(key as keyof T, this._config[key as keyof T]);
+            }
         }
     }
 }

@@ -273,6 +273,29 @@ describe("Dependency Injection without Graph", () => {
         assert.isFalse(hasContinuedSetup);
     });
 
+    it("Should rethrow an error when setup a service and no error handler is defined", async () => {
+        const expected = new Error("uncaught setup error");
+        let catchedError: any;
+        let hasContinuedSetup = false;
+
+        const kernel = IoCKernel.create()
+            .configure(services => services.addSingleton(NoDependencyCustomerService))
+            .setup(ICustomerService, _ => { throw expected; })
+            .setup(ICustomerService, _ => { hasContinuedSetup = true; })
+            .build();
+
+        try {
+            await kernel.start();
+            await kernel.ready;
+        }
+        catch (err) {
+            catchedError = err;
+        }
+
+        assert.equal(catchedError?.message, expected.message);
+        assert.isFalse(hasContinuedSetup);
+    });
+
     it("Should throw an error when not enough arguments", () => {
         const { services } = IoCKernel.create()
             .configure(services => services.addSingleton(NoDependencyCustomerService))

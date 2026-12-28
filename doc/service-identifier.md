@@ -24,18 +24,15 @@ export interface IHttpClient{
 
 ### Options
 
-- `unique`: Indicate whether the name of the service is used as key or if a unique Symbol is used. 
-This option is very dangerous when used in the context of a library due badly formed to bundle
-that refer to different very of the library and generate different Symbols.
-For libraries, it is recommended to use the namespace option,
-- `namespace`: The namespace is used to create a root name concatenated with you service name
-to avoid conflict with other service name.
-A great way to use the namespace is to create a custom `ServiceIdentifier` factory for your project:
+- `unique` *(default: `false`)*: Controls whether the service key is a globally shared string (`"namespace/name"`) or a private `Symbol`:
+  - **`unique: true`**: Uses the string `"namespace/name"` as the key, making the service ID globally unique and resolvable across separate bundles/modules (the registry throws if two `ServiceIdentifier`s claim the same `"namespace/name"`). **Recommended for published libraries** together with `namespace`.
+  - **`unique: false`**: Uses a private `Symbol("namespace/name")` so two declarations with the same name stay distinct and do not merge/collide. Avoid `unique: false` in shared libraries because separate bundle copies will generate different `Symbol` instances that cannot resolve each other.
+- `namespace`: Prefix concatenated with `name` (`"namespace/name"`) to avoid naming conflicts across libraries. A recommended pattern is to create a custom `ServiceIdentifier` factory for your package:
 ```ts
 import { ServiceIdentifier } from "@aster-js/ioc";
 
-export function PackageServiceId<T>(name: string): ServiceIdentifier<T> {
-    return ServiceIdentifier<T>({ name, namespace: "my-package-name" });
+export function PackageServiceId<T>(name: string, unique: boolean = true): ServiceIdentifier<T> {
+    return ServiceIdentifier<T>({ name, namespace: "my-package-name", unique });
 }
 ```
 

@@ -1,3 +1,4 @@
+import { utils } from "@aster-js/core";
 import { DependencyParameter } from "../service-registry";
 import { InstantiationContext } from "./instantiation-context";
 
@@ -20,10 +21,10 @@ export class SingleServiceDependency implements IServiceDependency {
     ) { }
 
     resolveArg(ctx?: InstantiationContext): any {
-        if (ctx) {
-            return ctx.getInstance(this._entry);
-        }
-        return this._entry.provider.get(this._entry.desc);
+        const instance = ctx
+            ? ctx.getInstance(this._entry)
+            : this._entry.provider.get(this._entry.desc);
+        return this.param.transform ? this.param.transform(instance) : instance;
     }
 
     getDependencyArg(_ctx: InstantiationContext): any { }
@@ -67,11 +68,7 @@ export class OptionsServiceDependency implements IServiceDependency {
     }
 
     resolveArg(ctx?: InstantiationContext): any {
-        const result = {};
-        for (const opts of this.resolveOptions(ctx)) {
-            Object.assign(result, opts);
-        }
-        return result;
+        return utils.deepAssign({}, ...this.resolveOptions(ctx));
     }
 
     private *resolveOptions(ctx: InstantiationContext | undefined): Iterable<any> {

@@ -6,13 +6,13 @@ import { ServiceCollection } from "../service-collection/service-collection";
 import { ServiceOptions } from "./iservice-descriptor";
 import { ServiceLifetime, ServiceScope } from "./scopes";
 import { ServiceFactoryDescriptor } from "./service-factory-descriptor";
-import { resolveServiceId, ServiceIdentifier } from "../service-registry";
+import { ServiceContract, ServiceIdentifier } from "../service-registry";
 
 interface IServiceCollectionInstanceExtensions {
     /** Add the provided instance as a singleton */
-    addInstance(instance: any, options?: ServiceOptions): ServiceCollection;
+    addInstance(instance: any, options?: Omit<ServiceOptions, "baseArgs">): ServiceCollection;
     /** Add the provided instance as a singleton */
-    addInstance(serviceId: ServiceIdentifier, instance: any, options?: ServiceOptions): ServiceCollection;
+    addInstance(serviceId: ServiceIdentifier, instance: any, options?: Omit<ServiceOptions, "baseArgs">): ServiceCollection;
 }
 
 declare module "../service-collection/service-collection" {
@@ -30,14 +30,18 @@ function addInstance(this: ServiceCollection, servicerIdOrInstance: any, instanc
         instance = instanceOrOptions;
     }
     else {
+        if (servicerIdOrInstance === null || servicerIdOrInstance === undefined) {
+            throw new Error("Cannot infer ServiceIdentifier from null or undefined instance.");
+        }
         instance = servicerIdOrInstance;
-        serviceId = resolveServiceId(instance.constructor);
+        options = instanceOrOptions ?? {};
+        serviceId = ServiceContract.resolve(instance.constructor ?? Object);
     }
 
     const { delayed = false, scope = ServiceScope.both } = options;
 
     class CustomInstanceServiceFactory implements IServiceFactory {
-        static readonly targetType: Constructor = instance.constructor;
+        static readonly targetType: Constructor = instance?.constructor ?? Object;
         create(): any { return instance; }
     }
 
